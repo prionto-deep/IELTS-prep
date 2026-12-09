@@ -1,0 +1,21 @@
+{
+  "name": "ielts-pro",
+  "version": "1.0.0",
+  "description": "IELTS PRO — Complete IELTS Preparation Platform (Read. Learn. Practise. Achieve.)",
+  "scripts": {
+    "start": "node scripts/dev-server.mjs",
+    "dev": "node scripts/dev-server.mjs",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "keywords": [
+    "ielts",
+    "education",
+    "english-learning",
+    "netlify-functions",
+    "vanilla-js"
+  ],
+  "license": "MIT",
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
