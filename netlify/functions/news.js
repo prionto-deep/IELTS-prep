@@ -11,18 +11,18 @@ const SOURCE_CONFIG = {
     name: 'The Business Standard',
     websiteUrl: 'https://www.tbsnews.net',
     feeds: {
-      All: ['https://www.tbsnews.net/rss.xml', 'https://www.tbsnews.net/bangladesh/rss.xml'],
-      Business: ['https://www.tbsnews.net/economy/rss.xml', 'https://www.tbsnews.net/rss.xml'],
-      World: ['https://www.tbsnews.net/world/rss.xml', 'https://www.tbsnews.net/rss.xml'],
-      Technology: ['https://www.tbsnews.net/tech/rss.xml', 'https://www.tbsnews.net/rss.xml'],
-      Sports: ['https://www.tbsnews.net/sports/rss.xml', 'https://www.tbsnews.net/rss.xml']
+      All: ['https://www.tbsnews.net/bangladesh/rss.xml'],
+      Business: ['https://www.tbsnews.net/economy/rss.xml'],
+      World: ['https://www.tbsnews.net/world/rss.xml'],
+      Technology: ['https://www.tbsnews.net/tech/rss.xml'],
+      Sports: ['https://www.tbsnews.net/sports/rss.xml']
     }
   },
   'the-daily-star': {
     name: 'The Daily Star',
     websiteUrl: 'https://www.thedailystar.net',
     feeds: {
-      All: ['https://www.thedailystar.net/frontpage/rss.xml', 'https://www.thedailystar.net/rss.xml'],
+      All: ['https://www.thedailystar.net/news/rss.xml'],
       Business: ['https://www.thedailystar.net/business/rss.xml'],
       World: ['https://www.thedailystar.net/world/rss.xml'],
       Technology: ['https://www.thedailystar.net/tech-startup/rss.xml'],
@@ -34,7 +34,7 @@ const SOURCE_CONFIG = {
     name: 'Dhaka Tribune',
     websiteUrl: 'https://www.dhakatribune.com',
     feeds: {
-      All: ['https://www.dhakatribune.com/feed', 'https://www.dhakatribune.com/rss']
+      All: ['https://www.dhakatribune.com/feed/']
     }
   },
   'prothom-alo-english': {
@@ -400,7 +400,13 @@ exports.handler = async (event) => {
     }
 
     if (!articles) {
-      const candidateUrls = source.feeds?.[category] || source.feeds?.All || [];
+      const categoryFeedUrls = source.feeds?.[category] || [];
+      const candidateUrls = [
+        ...new Set([
+          ...categoryFeedUrls,
+          ...(category !== 'All' ? source.feeds?.All || [] : [])
+        ])
+      ];
       let lastError = 'No official RSS URL succeeded.';
 
       for (const feedUrl of candidateUrls) {
@@ -411,7 +417,8 @@ exports.handler = async (event) => {
             continue;
           }
           const xmlText = await res.text();
-          const parsed = parseRssOrAtomXml(xmlText, publisherId, source.name, category);
+          const feedCategory = categoryFeedUrls.includes(feedUrl) ? category : 'All';
+          const parsed = parseRssOrAtomXml(xmlText, publisherId, source.name, feedCategory);
           if (parsed.length > 0) {
             articles = parsed;
             break;

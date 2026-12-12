@@ -25,7 +25,7 @@ export const NEWS_SOURCES = [
     region: 'Bangladesh',
     websiteUrl: 'https://www.tbsnews.net',
     accessType: 'rss',
-    feedNote: 'Uses official RSS feeds where reachable; opens full reports on tbsnews.net.',
+    feedNote: 'Uses The Business Standard’s current Bangladesh RSS feed; opens full reports on tbsnews.net.',
     ieltsFocus: 'Economics, Trade, Bangladesh Development & Policy'
   },
   {
@@ -35,7 +35,7 @@ export const NEWS_SOURCES = [
     region: 'Bangladesh',
     websiteUrl: 'https://www.thedailystar.net',
     accessType: 'rss',
-    feedNote: 'Uses official RSS feeds where reachable; opens full reports on thedailystar.net.',
+    feedNote: 'Uses The Daily Star’s current news RSS feed; opens full reports on thedailystar.net.',
     ieltsFocus: 'Society, Education, Governance & Opinion Editorials'
   },
   {
@@ -45,7 +45,7 @@ export const NEWS_SOURCES = [
     region: 'Bangladesh',
     websiteUrl: 'https://www.dhakatribune.com',
     accessType: 'rss',
-    feedNote: 'Attempts official RSS feed if available; otherwise links directly to dhakatribune.com.',
+    feedNote: 'Uses Dhaka Tribune’s official RSS feed; opens full reports on dhakatribune.com.',
     ieltsFocus: 'National Affairs, Climate & Urban Issues'
   },
   {

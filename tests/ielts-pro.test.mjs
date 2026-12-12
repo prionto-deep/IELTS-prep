@@ -108,6 +108,56 @@ test('Netlify news parser cleanly parses RSS 2.0 and Atom XML and sanitizes HTML
   assert.equal(atomParsed[0].category, 'Education');
 });
 
+test('Bangladesh publishers use their current RSS endpoints and return live-feed articles', async () => {
+  const { SOURCE_CONFIG } = newsFn._internals;
+  assert.equal(SOURCE_CONFIG['the-business-standard'].feeds.All[0], 'https://www.tbsnews.net/bangladesh/rss.xml');
+  assert.equal(SOURCE_CONFIG['the-daily-star'].feeds.All[0], 'https://www.thedailystar.net/news/rss.xml');
+  assert.equal(SOURCE_CONFIG['dhaka-tribune'].feeds.All[0], 'https://www.dhakatribune.com/feed/');
+
+  const originalFetch = global.fetch;
+  const requestedUrls = [];
+  global.fetch = async (url) => {
+    requestedUrls.push(url);
+    if (url.endsWith('/world/rss.xml')) return new Response('', { status: 404 });
+    return new Response(
+      '<rss><channel><item><title>Current publisher headline</title><link>https://publisher.example/news/1</link><pubDate>Sat, 12 Dec 2026 12:00:00 GMT</pubDate><category>Business</category></item></channel></rss>',
+      { status: 200, headers: { 'Content-Type': 'application/rss+xml' } }
+    );
+  };
+
+  try {
+    for (const [publisher, expectedUrl] of [
+      ['the-business-standard', 'https://www.tbsnews.net/bangladesh/rss.xml'],
+      ['the-daily-star', 'https://www.thedailystar.net/news/rss.xml'],
+      ['dhaka-tribune', 'https://www.dhakatribune.com/feed/']
+    ]) {
+      const response = await newsFn.handler({
+        httpMethod: 'GET',
+        queryStringParameters: { publisher, category: 'All', refresh: '1' }
+      });
+      const payload = JSON.parse(response.body);
+      assert.equal(response.statusCode, 200);
+      assert.equal(payload.status, 'ok');
+      assert.equal(payload.articles[0].title, 'Current publisher headline');
+      assert.equal(requestedUrls.at(-1), expectedUrl);
+    }
+
+    const worldFeed = await newsFn.handler({
+      httpMethod: 'GET',
+      queryStringParameters: { publisher: 'the-daily-star', category: 'World', refresh: '1' }
+    });
+    const worldPayload = JSON.parse(worldFeed.body);
+    assert.equal(worldPayload.status, 'ok');
+    assert.equal(worldPayload.articles[0].category, 'Business');
+    assert.deepEqual(requestedUrls.slice(-2), [
+      'https://www.thedailystar.net/world/rss.xml',
+      'https://www.thedailystar.net/news/rss.xml'
+    ]);
+  } finally {
+    global.fetch = originalFetch;
+  }
+});
+
 test('Netlify news handler safely handles external-only publishers without inventing news', async () => {
   for (const pub of ['reuters', 'financial-times', 'the-economist']) {
     const res = await newsFn.handler({
