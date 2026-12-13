@@ -143,3 +143,45 @@
   --reader-muted: #94A3B8;
   --reader-border: #1E293B;
 }
+
+/* ==========================================================================
+   Reduced Motion Support
+   ========================================================================== */
+@media (prefers-reduced-motion: reduce) {
+  .flashcard {
+    transition: none !important;
+    transform: none !important;
+  }
+  .flashcard.flipped .flashcard-front {
+    display: none;
+  }
+  .flashcard.flipped .flashcard-back {
+    display: block;
+  }
+  .spinner {
+    animation: none;
+    border-top-color: transparent;
+  }
+  .hero-welcome,
+  .main-content,
+  .card-interactive:hover,
+  .quick-access-card:hover,
+  .q-nav-pill.current,
+  .btn,
+  .tab-btn,
+  .chip,
+  .icon-btn,
+  .publisher-pill,
+  .nav-item-btn,
+  .sidebar {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+  @keyframes fadeSlideIn {
+    from { opacity: 1; transform: none; }
+    to { opacity: 1; transform: none; }
+  }
+  @keyframes spin {
+    to { transform: none; }
+  }
+}

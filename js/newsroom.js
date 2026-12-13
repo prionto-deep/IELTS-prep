@@ -492,16 +492,32 @@ export function renderNewsroom(container, params) {
               .join('')}
           </div>
 
-          <div class="text-xs font-bold text-muted mb-2" style="text-transform:uppercase;letter-spacing:0.06em">International Publications</div>
-          <div class="publisher-bar">
+          <div class="text-xs font-bold text-muted mb-2" style="text-transform:uppercase;letter-spacing:0.06em">International Publications (Live RSS Feeds)</div>
+          <div class="publisher-bar mb-3">
             ${intlSources
+              .filter((src) => src.accessType !== 'external_only')
               .map(
                 (src) => `
               <button type="button" class="publisher-pill ${src.id === selectedPublisherId ? 'active' : ''}" data-pub-id="${src.id}">
                 <span class="publisher-monogram">${escapeHtml(src.monogram)}</span>
                 <span>${escapeHtml(src.name)}</span>
-                ${src.accessType === 'external_only' ? `<span class="text-xs" style="opacity:0.75">↗</span>` : ''}
               </button>
+            `
+              )
+              .join('')}
+          </div>
+
+          <div class="text-xs font-bold text-muted mb-2" style="text-transform:uppercase;letter-spacing:0.06em">International Publications (External Only — Open Official Site)</div>
+          <div class="publisher-bar">
+            ${intlSources
+              .filter((src) => src.accessType === 'external_only')
+              .map(
+                (src) => `
+              <a class="publisher-pill" href="${safeUrl(src.websiteUrl)}" target="_blank" rel="noopener noreferrer" style="text-decoration:none;cursor:pointer">
+                <span class="publisher-monogram">${escapeHtml(src.monogram)}</span>
+                <span>${escapeHtml(src.name)}</span>
+                <span class="text-xs" style="opacity:0.75">↗</span>
+              </a>
             `
               )
               .join('')}

@@ -211,6 +211,33 @@ class StateStore {
     if (!parsed || typeof parsed !== 'object' || !parsed.profile) {
       throw new Error('Invalid IELTS PRO backup JSON structure.');
     }
+
+    // Schema validation - ensure all required state sections exist
+    const requiredSections = [
+      'version', 'profile', 'settings', 'streak', 'dailyTasks', 'dailyChallenge',
+      'news', 'vocabulary', 'reading', 'listening', 'writing', 'speaking',
+      'grammar', 'mockTests', 'planner', 'supabaseConfig'
+    ];
+
+    const missingSections = requiredSections.filter(section => !(section in parsed));
+    if (missingSections.length > 0) {
+      throw new Error(`Invalid backup: missing required state sections: ${missingSections.join(', ')}`);
+    }
+
+    // Validate profile structure
+    const requiredProfileFields = ['displayName', 'prepType', 'targetBand', 'currentEstimatedBand', 'examDate', 'dailyGoalMinutes'];
+    const missingProfileFields = requiredProfileFields.filter(field => !(field in parsed.profile));
+    if (missingProfileFields.length > 0) {
+      throw new Error(`Invalid backup: profile missing required fields: ${missingProfileFields.join(', ')}`);
+    }
+
+    // Validate settings structure
+    const requiredSettingsFields = ['theme', 'sidebarCollapsed', 'preferredLanguage', 'readerFontSize', 'readerLineHeight', 'readerTheme', 'notificationsEnabled', 'reminderTime'];
+    const missingSettingsFields = requiredSettingsFields.filter(field => !(field in parsed.settings));
+    if (missingSettingsFields.length > 0) {
+      throw new Error(`Invalid backup: settings missing required fields: ${missingSettingsFields.join(', ')}`);
+    }
+
     this.state = deepMergeDefaults(parsed, createInitialState());
     this.save();
     for (const fn of this.listeners) fn(this.state);

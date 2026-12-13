@@ -156,6 +156,9 @@ export function showToast(message, type = 'info', duration = 3400) {
 
   const toast = document.createElement('div');
   toast.className = `toast toast-${type}`;
+  toast.setAttribute('role', 'alert');
+  toast.setAttribute('aria-live', 'assertive');
+  toast.setAttribute('aria-atomic', 'true');
   toast.textContent = message;
   container.appendChild(toast);
 
@@ -167,6 +170,9 @@ export function showToast(message, type = 'info', duration = 3400) {
   }, duration);
 }
 
+// Focus trap manager for modals
+let focusTrapCleanup = null;
+
 export function openModal(title, bodyHtml, onReady) {
   const backdrop = document.getElementById('modal-backdrop');
   const titleEl = document.getElementById('modal-title');
@@ -176,6 +182,41 @@ export function openModal(title, bodyHtml, onReady) {
   titleEl.textContent = title;
   bodyEl.innerHTML = bodyHtml;
   backdrop.classList.remove('hidden');
+
+  // Focus trap implementation
+  const modal = backdrop.querySelector('.modal-dialog');
+  if (modal) {
+    const focusableSelectors = 'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
+    const focusable = modal.querySelectorAll(focusableSelectors);
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+
+    const handleTab = (e) => {
+      if (e.key !== 'Tab') return;
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last?.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first?.focus();
+      }
+    };
+
+    const handleEscape = (e) => {
+      if (e.key === 'Escape') {
+        closeModal();
+      }
+    };
+
+    document.addEventListener('keydown', handleTab);
+    document.addEventListener('keydown', handleEscape);
+    focusTrapCleanup = () => {
+      document.removeEventListener('keydown', handleTab);
+      document.removeEventListener('keydown', handleEscape);
+    };
+
+    first?.focus();
+  }
 
   if (typeof onReady === 'function') {
     onReady(bodyEl);
@@ -187,6 +228,10 @@ export function closeModal() {
   const bodyEl = document.getElementById('modal-body');
   if (backdrop) backdrop.classList.add('hidden');
   if (bodyEl) bodyEl.innerHTML = '';
+  if (focusTrapCleanup) {
+    focusTrapCleanup();
+    focusTrapCleanup = null;
+  }
 }
 
 export function downloadFile(filename, content, mimeType = 'text/plain;charset=utf-8') {

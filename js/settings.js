@@ -143,6 +143,22 @@ export function renderSettings(container) {
               </button>
             </div>
           </div>
+
+          <div class="card">
+            <h2 class="section-title mb-2">${iconSvg('refresh-cw', 18)} News Feed Health</h2>
+            <p class="text-sm text-secondary mb-3">
+              Check the status of all configured RSS feeds. This verifies each publisher's feed is accessible and returning articles.
+            </p>
+            <div class="flex flex-wrap gap-2 mb-3">
+              <button id="verify-feeds-btn" type="button" class="btn btn-primary">
+                ${iconSvg('refresh-cw', 15)} Verify All Feeds
+              </button>
+              <span id="verify-feeds-status" class="text-sm text-muted align-self-center"></span>
+            </div>
+            <div id="verify-feeds-results" style="display:none">
+              <!-- Results will be populated here -->
+            </div>
+          </div>
         </div>
       </div>
 
@@ -266,6 +282,69 @@ export function renderSettings(container) {
         draw();
       } catch (err) {
         showToast(`Supabase check failed: ${err.message}`, 'error');
+      }
+    });
+
+    // Verify feeds button handler
+    container.querySelector('#verify-feeds-btn')?.addEventListener('click', async () => {
+      const btn = container.querySelector('#verify-feeds-btn');
+      const statusEl = container.querySelector('#verify-feeds-status');
+      const resultsEl = container.querySelector('#verify-feeds-results');
+
+      btn.disabled = true;
+      btn.innerHTML = `${iconSvg('loader', 15)} Checking...`;
+      statusEl.textContent = 'Verifying all RSS feeds...';
+      resultsEl.style.display = 'none';
+      resultsEl.innerHTML = '';
+
+      try {
+        const res = await fetch('/api/news?health=1');
+        const data = await res.json();
+
+        statusEl.textContent = data.summary;
+        resultsEl.style.display = 'block';
+
+        const statusColors = {
+          ok: 'var(--color-success)',
+          error: 'var(--color-danger)',
+          http_error: 'var(--color-warning)',
+          no_articles: 'var(--color-warning)',
+          no_feed_configured: 'var(--color-muted)',
+          unknown: 'var(--color-muted)'
+        };
+
+        resultsEl.innerHTML = `
+          <div style="display:flex;flex-direction:column;gap:8px;max-height:300px;overflow-y:auto">
+            ${data.results.map(r => `
+              <div class="task-row" style="border-left:3px solid ${statusColors[r.status] || 'var(--border-color)'}">
+                <div style="flex:1">
+                  <div class="font-semibold text-sm">${escapeHtml(r.publisherName)}</div>
+                  <div class="text-xs text-muted">${escapeHtml(r.officialUrl)}</div>
+                  ${r.error ? `<div class="text-xs" style="color:var(--color-danger)">${escapeHtml(r.error)}</div>` : ''}
+                </div>
+                <div class="flex items-center gap-2">
+                  <span class="badge" style="background:${statusColors[r.status] || 'var(--bg-surface-muted)'};color:${r.status === 'ok' ? 'var(--color-success)' : r.status === 'error' ? 'var(--color-danger)' : 'var(--text-primary)'};border-color:${statusColors[r.status] || 'var(--border-color)'}">
+                    ${r.status === 'ok' ? `✓ ${r.articleCount} articles` : r.status}
+                  </span>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        `;
+
+        if (data.status === 'all_healthy') {
+          showToast('All feeds verified successfully!', 'success');
+        } else if (data.status === 'partial') {
+          showToast('Some feeds have issues. Check details below.', 'warning');
+        } else {
+          showToast('Feed verification failed for all sources.', 'error');
+        }
+      } catch (err) {
+        statusEl.textContent = `Verification failed: ${err.message}`;
+        showToast(`Feed verification error: ${err.message}`, 'error');
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = `${iconSvg('refresh-cw', 15)} Verify All Feeds`;
       }
     });
   }

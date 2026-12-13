@@ -5,6 +5,8 @@
 const CACHE_TTL_MS = 10 * 60 * 1000;
 const FETCH_TIMEOUT_MS = 8000;
 const feedCache = new Map();
+// Request deduplication: prevent multiple simultaneous fetches for the same publisher/category
+const pendingFetches = new Map();
 
 const SOURCE_CONFIG = {
   'the-business-standard': {
@@ -349,6 +351,11 @@ exports.handler = async (event) => {
     return { statusCode: 204, headers: corsHeaders, body: '' };
   }
 
+  // Health check endpoint for verifying all feeds
+  if (event.queryStringParameters?.health === '1') {
+    return await handleHealthCheck(corsHeaders);
+  }
+
   const publisherId = event.queryStringParameters?.publisher || 'bbc-news';
   const category = event.queryStringParameters?.category || 'All';
   const forceRefresh = event.queryStringParameters?.refresh === '1';
@@ -393,56 +400,78 @@ exports.handler = async (event) => {
   try {
     let articles = null;
 
-    if (publisherId === 'nyt' && process.env.NYT_API_KEY) {
-      articles = await fetchNytApi(category);
-    } else if (publisherId === 'the-guardian' && process.env.GUARDIAN_API_KEY) {
-      articles = await fetchGuardianApi(category);
-    }
+    const fetchKey = `${publisherId}:${category}`;
+    const fetchFn = async () => {
+      let result = null;
 
-    if (!articles) {
-      const categoryFeedUrls = source.feeds?.[category] || [];
-      const candidateUrls = [
-        ...new Set([
-          ...categoryFeedUrls,
-          ...(category !== 'All' ? source.feeds?.All || [] : [])
-        ])
-      ];
-      let lastError = 'No official RSS URL succeeded.';
+      if (publisherId === 'nyt' && process.env.NYT_API_KEY) {
+        result = await fetchNytApi(category);
+      } else if (publisherId === 'the-guardian' && process.env.GUARDIAN_API_KEY) {
+        result = await fetchGuardianApi(category);
+      }
 
-      for (const feedUrl of candidateUrls) {
-        try {
-          const res = await fetchWithTimeout(feedUrl);
-          if (!res.ok) {
-            lastError = `Upstream publisher returned HTTP ${res.status}.`;
-            continue;
+      if (!result) {
+        const categoryFeedUrls = source.feeds?.[category] || [];
+        const candidateUrls = [
+          ...new Set([
+            ...categoryFeedUrls,
+            ...(category !== 'All' ? source.feeds?.All || [] : [])
+          ])
+        ];
+        let lastError = 'No official RSS URL succeeded.';
+
+        for (const feedUrl of candidateUrls) {
+          try {
+            const res = await fetchWithTimeout(feedUrl);
+            if (!res.ok) {
+              lastError = `Upstream publisher returned HTTP ${res.status}.`;
+              continue;
+            }
+            const xmlText = await res.text();
+            const feedCategory = categoryFeedUrls.includes(feedUrl) ? category : 'All';
+            const parsed = parseRssOrAtomXml(xmlText, publisherId, source.name, feedCategory);
+            if (parsed.length > 0) {
+              result = parsed;
+              break;
+            }
+            lastError = 'Feed contained no readable articles.';
+          } catch (err) {
+            lastError = err.name === 'AbortError' ? 'Publisher feed timed out.' : err.message;
           }
-          const xmlText = await res.text();
-          const feedCategory = categoryFeedUrls.includes(feedUrl) ? category : 'All';
-          const parsed = parseRssOrAtomXml(xmlText, publisherId, source.name, feedCategory);
-          if (parsed.length > 0) {
-            articles = parsed;
-            break;
-          }
-          lastError = 'Feed contained no readable articles.';
-        } catch (err) {
-          lastError = err.name === 'AbortError' ? 'Publisher feed timed out.' : err.message;
+        }
+
+        if (!result) {
+          throw new Error(`Live feed is currently unavailable (${lastError}). Visit ${source.name} directly on its official website.`);
         }
       }
 
-      if (!articles) {
-        return {
-          statusCode: 200,
-          headers: corsHeaders,
-          body: JSON.stringify({
-            status: 'unavailable',
-            publisherId,
-            publisherName: source.name,
-            officialUrl: source.websiteUrl,
-            reason: `Live feed is currently unavailable (${lastError}). Visit ${source.name} directly on its official website.`,
-            articles: []
-          })
-        };
-      }
+      return result;
+    };
+
+    // Request deduplication: if a fetch is already in progress for this key, wait for it
+    if (pendingFetches.has(fetchKey)) {
+      articles = await pendingFetches.get(fetchKey);
+    } else {
+      const fetchPromise = fetchFn().finally(() => {
+        pendingFetches.delete(fetchKey);
+      });
+      pendingFetches.set(fetchKey, fetchPromise);
+      articles = await fetchPromise;
+    }
+
+    if (!articles) {
+      return {
+        statusCode: 200,
+        headers: corsHeaders,
+        body: JSON.stringify({
+          status: 'unavailable',
+          publisherId,
+          publisherName: source.name,
+          officialUrl: source.websiteUrl,
+          reason: `Live feed is currently unavailable (${lastError}). Visit ${source.name} directly on its official website.`,
+          articles: []
+        })
+      };
     }
 
     const payload = {
@@ -479,10 +508,67 @@ exports.handler = async (event) => {
   }
 };
 
+async function handleHealthCheck(corsHeaders) {
+  const results = [];
+  const sourceIds = Object.keys(SOURCE_CONFIG).filter(id => !SOURCE_CONFIG[id].externalOnlyReason);
+
+  for (const publisherId of sourceIds) {
+    const source = SOURCE_CONFIG[publisherId];
+    let status = 'unknown';
+    let error = null;
+    let articleCount = 0;
+
+    try {
+      const categoryFeedUrls = source.feeds?.All || [];
+      if (categoryFeedUrls.length === 0) {
+        status = 'no_feed_configured';
+      } else {
+        const res = await fetchWithTimeout(categoryFeedUrls[0]);
+        if (!res.ok) {
+          status = 'http_error';
+          error = `HTTP ${res.status}`;
+        } else {
+          const xmlText = await res.text();
+          const parsed = parseRssOrAtomXml(xmlText, publisherId, source.name, 'All');
+          articleCount = parsed.length;
+          status = parsed.length > 0 ? 'ok' : 'no_articles';
+        }
+      }
+    } catch (err) {
+      status = 'error';
+      error = err.message;
+    }
+
+    results.push({
+      publisherId,
+      publisherName: source.name,
+      status,
+      error,
+      articleCount,
+      officialUrl: source.websiteUrl
+    });
+  }
+
+  const healthy = results.filter(r => r.status === 'ok').length;
+  const total = results.length;
+
+  return {
+    statusCode: 200,
+    headers: { ...corsHeaders, 'Cache-Control': 'no-cache' },
+    body: JSON.stringify({
+      status: healthy === total ? 'all_healthy' : healthy > 0 ? 'partial' : 'unhealthy',
+      summary: `${healthy}/${total} feeds healthy`,
+      checkedAt: new Date().toISOString(),
+      results
+    })
+  };
+}
+
 // Exports for unit testing
 exports._internals = {
   parseRssOrAtomXml,
   decodeXmlEntities,
   stripHtmlTags,
-  SOURCE_CONFIG
+  SOURCE_CONFIG,
+  handleHealthCheck
 };
