@@ -578,6 +578,3 @@ function renderWeaknessDetails(analysis) {
     </div>
   `;
 }
-
-// Export for use in dashboard/planner
-export { computeWeaknessAnalysis };
