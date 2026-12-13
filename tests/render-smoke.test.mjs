@@ -187,6 +187,17 @@ test('Deep-linked query parameters render active passage, writing prompt, gramma
     lClean?.();
   }
 
+  const lTypesBox = makeElement('main');
+  let lTypesClean = null;
+  try {
+    lTypesClean = renderListening(lTypesBox, new URLSearchParams('section=list-sec-4'));
+    assert.ok(lTypesBox.innerHTML.includes('Summary Completion'));
+    assert.ok(lTypesBox.innerHTML.includes('Table Completion'));
+    assert.ok(lTypesBox.innerHTML.includes('Restoration Sequence'));
+  } finally {
+    lTypesClean?.();
+  }
+
   const wBox = makeElement('main');
   let wClean = null;
   try {
@@ -201,6 +212,7 @@ test('Deep-linked query parameters render active passage, writing prompt, gramma
   try {
     sClean = renderSpeaking(sBox, new URLSearchParams('part=2&card=cc-05'));
     assert.ok(sBox.innerHTML.includes('Part 2 Cue Card'), 'Speaking Part 2 should render cue card');
+    assert.ok(sBox.innerHTML.includes('Save recordings to this browser'));
   } finally {
     sClean?.();
   }

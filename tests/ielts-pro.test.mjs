@@ -11,6 +11,7 @@ import { READING_PASSAGES } from '../data/reading-tests.js';
 import { LISTENING_SECTIONS } from '../data/listening-tests.js';
 import { WRITING_PROMPTS } from '../data/writing-prompts.js';
 import { SPEAKING_PART1_TOPICS, SPEAKING_CUE_CARDS } from '../data/speaking-topics.js';
+import { createInitialState } from '../js/storage.js';
 import {
   convertRawScoreToBand,
   isAnswerCorrect,
@@ -62,13 +63,17 @@ test('Educational datasets meet minimum content counts and cover all required ty
 
   assert.equal(LISTENING_SECTIONS.length, 4);
   const listeningTypes = new Set(LISTENING_SECTIONS.flatMap((s) => s.groups.map((g) => g.type)));
-  for (const lt of ['multiple_choice', 'matching', 'map_labelling', 'form_completion', 'note_completion', 'sentence_completion', 'short_answer']) {
+  for (const lt of ['multiple_choice', 'matching', 'map_labelling', 'form_completion', 'note_completion', 'summary_completion', 'table_completion', 'flowchart_completion', 'sentence_completion', 'short_answer']) {
     assert.ok(listeningTypes.has(lt), `Listening must include question type: ${lt}`);
   }
 
   assert.ok(WRITING_PROMPTS.length >= 10, 'At least 10 writing prompts');
   assert.ok(SPEAKING_CUE_CARDS.length >= 10, 'At least 10 speaking cue cards');
   assert.ok(SPEAKING_PART1_TOPICS.length >= 5);
+});
+
+test('Speaking recordings are not persisted by default', () => {
+  assert.equal(createInitialState().speaking.saveRecordingsLocally, false);
 });
 
 test('Netlify news parser cleanly parses RSS 2.0 and Atom XML and sanitizes HTML', () => {

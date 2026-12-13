@@ -62,8 +62,10 @@ export function renderSpeaking(container, params) {
   let mediaStream = null;
   let audioChunks = [];
   let isRecording = false;
+  let saveRecordingLocally = Boolean(store.getState().speaking.saveRecordingsLocally);
   let latestBlob = null;
   let latestBlobUrl = null;
+  let latestRecordingContext = null;
   let aiFeedbackState = null;
   let evaluating = false;
 
@@ -122,56 +124,94 @@ export function renderSpeaking(container, params) {
     draw();
   }
 
+  function getPromptContext() {
+    const activeCard = SPEAKING_CUE_CARDS[cueIndex];
+    const activeP1 = SPEAKING_PART1_TOPICS[part1Index];
+    const promptText =
+      activePart === 'part1'
+        ? activeP1.questions.join(' | ')
+        : activePart === 'part3'
+          ? activeCard.part3.join(' | ')
+          : `${activeCard.cueTitle} (${activeCard.bullets.join('; ')})`;
+
+    return {
+      part: activePart,
+      promptText,
+      title:
+        activePart === 'part1'
+          ? `Part 1: ${activeP1.topic}`
+          : activePart === 'part3'
+            ? `Part 3: ${activeCard.topic}`
+            : `Part 2: ${activeCard.topic}`
+    };
+  }
+
   async function startRecording() {
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
       showToast('Browser audio recording (MediaRecorder) is unavailable here.', 'warning');
       return;
     }
+    const context = getPromptContext();
     try {
       mediaStream = await navigator.mediaDevices.getUserMedia({ audio: true });
       audioChunks = [];
       mediaRecorder = new MediaRecorder(mediaStream);
-      mediaRecorder.ondataavailable = (e) => {
+      const recorder = mediaRecorder;
+      recorder.ondataavailable = (e) => {
         if (e.data && e.data.size > 0) audioChunks.push(e.data);
       };
-      mediaRecorder.onstop = async () => {
-        const mime = mediaRecorder.mimeType || 'audio/webm';
-        latestBlob = new Blob(audioChunks, { type: mime });
+      recorder.onstop = async () => {
+        const mime = recorder.mimeType || 'audio/webm';
+        const completedBlob = new Blob(audioChunks, { type: mime });
+        latestBlob = completedBlob;
+        latestRecordingContext = context;
         if (latestBlobUrl) URL.revokeObjectURL(latestBlobUrl);
-        latestBlobUrl = URL.createObjectURL(latestBlob);
+        latestBlobUrl = URL.createObjectURL(completedBlob);
 
-        const activeCard = SPEAKING_CUE_CARDS[cueIndex];
-        const activeP1 = SPEAKING_PART1_TOPICS[part1Index];
-        const title =
-          activePart === 'part1'
-            ? `Part 1: ${activeP1.topic}`
-            : activePart === 'part3'
-              ? `Part 3: ${activeCard.topic}`
-              : `Part 2: ${activeCard.topic}`;
-        const recId = `rec-${Date.now()}`;
-        await saveAudioBlob(recId, latestBlob);
-
-        store.update((s) => {
-          s.speaking.recordingsMeta.unshift({
-            id: recId,
-            part: activePart,
-            title,
-            mimeType: mime,
-            sizeBytes: latestBlob.size,
-            createdAt: new Date().toISOString()
-          });
-          if (activePart === 'part2') {
-            const t = todayKey();
-            if (!s.dailyTasks[t]) s.dailyTasks[t] = {};
-            s.dailyTasks[t].speak2Min = true;
+        if (saveRecordingLocally) {
+          const recId = `rec-${Date.now()}`;
+          try {
+            await saveAudioBlob(recId, completedBlob);
+            store.update((s) => {
+              s.speaking.recordingsMeta.unshift({
+                id: recId,
+                part: context.part,
+                title: context.title,
+                mimeType: mime,
+                sizeBytes: completedBlob.size,
+                createdAt: new Date().toISOString()
+              });
+              if (context.part === 'part2') {
+                const t = todayKey();
+                if (!s.dailyTasks[t]) s.dailyTasks[t] = {};
+                s.dailyTasks[t].speak2Min = true;
+              }
+            });
+            showToast('Recording saved locally to Speaking History and Personal Library.', 'success');
+          } catch (err) {
+            showToast(`Could not save this recording locally (${err.message}). It remains available for this session.`, 'error');
           }
-        });
+        } else {
+          store.update((s) => {
+            if (context.part === 'part2') {
+              const t = todayKey();
+              if (!s.dailyTasks[t]) s.dailyTasks[t] = {};
+              s.dailyTasks[t].speak2Min = true;
+            }
+          });
+          showToast('Recording kept for this session only; it will not be saved after you leave.', 'info');
+        }
         store.touchStreak();
         store.recordStudyMinutes(4);
-        showToast('Audio recording saved to Speaking History & Personal Library.', 'success');
-        draw();
+        if (isMounted) {
+          draw();
+        } else {
+          URL.revokeObjectURL(latestBlobUrl);
+          latestBlobUrl = null;
+          latestBlob = null;
+        }
       };
-      mediaRecorder.start();
+      recorder.start();
       isRecording = true;
       draw();
     } catch (err) {
@@ -191,14 +231,7 @@ export function renderSpeaking(container, params) {
   }
 
   async function requestSpeakingEvaluation(notesText) {
-    const activeCard = SPEAKING_CUE_CARDS[cueIndex];
-    const activeP1 = SPEAKING_PART1_TOPICS[part1Index];
-    const promptText =
-      activePart === 'part1'
-        ? activeP1.questions.join(' | ')
-        : activePart === 'part3'
-          ? activeCard.part3.join(' | ')
-          : `${activeCard.cueTitle} (${activeCard.bullets.join('; ')})`;
+    const promptContext = latestBlob && latestRecordingContext ? latestRecordingContext : getPromptContext();
 
     if (!latestBlob && !notesText.trim()) {
       showToast('Record audio or write spoken notes/transcript before requesting AI evaluation.', 'warning');
@@ -221,8 +254,8 @@ export function renderSpeaking(container, params) {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          part: activePart.toUpperCase(),
-          promptText,
+          part: promptContext.part.toUpperCase(),
+          promptText: promptContext.promptText,
           transcriptText: notesText,
           audioBase64,
           audioMimeType
@@ -269,7 +302,7 @@ export function renderSpeaking(container, params) {
           <h2 class="section-title mb-3">Speaking Recording History</h2>
           ${
             st.speaking.recordingsMeta.length === 0
-              ? '<div class="empty-state"><p>No recordings yet. Record a Part 1, 2, or 3 practice answer to listen back here.</p></div>'
+              ? '<div class="empty-state"><p>No saved recordings yet. Recordings are kept in this browser only when you explicitly enable local saving.</p></div>'
               : `<div style="display:flex;flex-direction:column;gap:12px">
                   ${st.speaking.recordingsMeta
                     .map(
@@ -396,6 +429,10 @@ export function renderSpeaking(container, params) {
                 <label class="form-label" for="sp-notes">Cue Card Bullet Notes / Practice Transcript</label>
                 <textarea id="sp-notes" class="textarea" placeholder="Jot down keywords during your 1-minute prep, or type a response transcript for AI coherence/lexical review...">${escapeHtml(savedNote)}</textarea>
               </div>
+              <label class="flex items-start gap-2 text-xs text-secondary mb-3">
+                <input id="sp-save-recording" type="checkbox" ${saveRecordingLocally ? 'checked' : ''} />
+                <span>Save recordings to this browser’s Speaking History. Off by default; recordings are otherwise kept only until you leave this page.</span>
+              </label>
               <div class="flex flex-wrap justify-between gap-2">
                 <button id="sp-save-notes" type="button" class="btn btn-sm btn-outline">Save Notes</button>
                 <button id="sp-ai-eval" type="button" class="btn btn-sm btn-accent">${iconSvg('sparkles', 14)} Analyze with AI</button>
@@ -461,6 +498,12 @@ export function renderSpeaking(container, params) {
     container.querySelector('#sp-start-speak')?.addEventListener('click', () => startCountdown('speak'));
     container.querySelector('#sp-rec-start')?.addEventListener('click', startRecording);
     container.querySelector('#sp-rec-stop')?.addEventListener('click', stopRecording);
+    container.querySelector('#sp-save-recording')?.addEventListener('change', (e) => {
+      saveRecordingLocally = e.target.checked;
+      store.update((s) => {
+        s.speaking.saveRecordingsLocally = saveRecordingLocally;
+      });
+    });
 
     container.querySelector('#sp-save-notes')?.addEventListener('click', () => {
       const val = container.querySelector('#sp-notes').value;
@@ -507,5 +550,9 @@ export function renderSpeaking(container, params) {
   return () => {
     isMounted = false;
     stopTimersAndMic();
+    if (latestBlobUrl) {
+      URL.revokeObjectURL(latestBlobUrl);
+      latestBlobUrl = null;
+    }
   };
 }

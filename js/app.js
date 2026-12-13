@@ -2,7 +2,7 @@
 import { store } from './storage.js';
 import { router } from './router.js';
 import { hydrateIcons, iconSvg } from './icons.js';
-import { escapeHtml, todayKey, daysUntil, closeModal } from './utils.js';
+import { escapeHtml, todayKey, daysUntil, closeModal, showToast } from './utils.js';
 import { openGlobalSearch } from './search.js';
 import { renderDashboard } from './dashboard.js';
 import { renderNewsroom } from './newsroom.js';
@@ -183,6 +183,45 @@ function initStudyMinuteTracker() {
   }, 60000);
 }
 
+function showPageSkeleton() {
+  const mainEl = document.getElementById('main-content');
+  if (!mainEl) return;
+  mainEl.innerHTML = `
+    <div class="page-skeleton dashboard-skeleton">
+      <div class="hero-skeleton">
+        <div class="skeleton-greeting"></div>
+        <div class="skeleton-quote"></div>
+        <div class="skeleton-badges">
+          <div class="skeleton-badge"></div>
+          <div class="skeleton-badge"></div>
+          <div class="skeleton-badge"></div>
+        </div>
+        <div style="display:flex;align-items:center;gap:16px;margin-top:16px">
+          <div class="skeleton" style="width:92px;height:92px;border-radius:50%"></div>
+          <div>
+            <div class="skeleton" style="width:60px;height:28px;border-radius:8px"></div>
+            <div class="skeleton" style="width:100px;height:12px;border-radius:6px;margin-top:8px"></div>
+          </div>
+        </div>
+      </div>
+      <div class="skeleton-grid">
+        <div class="skeleton-card"><div class="skeleton-stat"><div class="skeleton-value"></div><div class="skeleton-label"></div></div></div>
+        <div class="skeleton-card"><div class="skeleton-stat"><div class="skeleton-value"></div><div class="skeleton-label"></div></div></div>
+        <div class="skeleton-card"><div class="skeleton-stat"><div class="skeleton-value"></div><div class="skeleton-label"></div></div></div>
+        <div class="skeleton-card"><div class="skeleton-stat"><div class="skeleton-value"></div><div class="skeleton-label"></div></div></div>
+      </div>
+      <div class="skeleton-grid" style="grid-template-columns: repeat(2, minmax(0, 1fr))">
+        <div class="skeleton-card" style="height:300px"><div class="skeleton-title"></div><div class="skeleton-bar-skeleton" style="margin-top:16px"><div class="skeleton-label"></div><div class="skeleton" style="height:8px;width:100%;border-radius:9999px"></div></div></div>
+        <div class="skeleton-card" style="height:300px"><div class="skeleton-title"></div><div class="skeleton" style="height:200px;width:100%;border-radius:12px;margin-top:16px"></div></div>
+      </div>
+      <div class="skeleton-grid" style="grid-template-columns: repeat(2, minmax(0, 1fr))">
+        <div class="skeleton-card"><div class="skeleton-title"></div><div class="skeleton-list"><div class="skeleton-list-item"><div class="skeleton-avatar"></div><div class="skeleton-content"><div class="skeleton-text short"></div><div class="skeleton-text short"></div></div></div></div></div>
+        <div class="skeleton-card"><div class="skeleton-title"></div><div class="skeleton" style="display:grid;grid-template-columns: repeat(2, minmax(0, 1fr));gap:12px;margin-top:16px"><div class="skeleton" style="aspect-ratio:1;border-radius:8px"></div><div class="skeleton" style="aspect-ratio:1;border-radius:8px"></div><div class="skeleton" style="aspect-ratio:1;border-radius:8px"></div><div class="skeleton" style="aspect-ratio:1;border-radius:8px"></div></div></div>
+      </div>
+    </div>
+  `;
+}
+
 function bootstrap() {
   buildSidebar();
   hydrateIcons(document);
@@ -201,15 +240,46 @@ function bootstrap() {
     }
   }
 
-  router.onNavigate = (activePath) => {
+  router.onNavigate = (activePath, route) => {
     document.querySelectorAll('[data-nav-path]').forEach((btn) => {
       btn.classList.toggle('active', btn.getAttribute('data-nav-path') === activePath);
     });
     document.getElementById('app-shell')?.classList.remove('mobile-nav-open');
+
+    // Show skeleton while rendering
+    const mainEl = document.getElementById('main-content');
+    if (mainEl) {
+      mainEl.classList.add('loading');
+      // Use requestAnimationFrame to ensure skeleton shows before render
+      requestAnimationFrame(() => {
+        // The actual render will replace the skeleton
+      });
+    }
+  };
+
+  // Wrap router.resolve to show skeleton during navigation
+  const originalResolve = router.resolve.bind(router);
+  router.resolve = async function() {
+    const mainEl = document.getElementById('main-content');
+    if (mainEl) {
+      mainEl.innerHTML = '<div class="empty-state"><div class="spinner"></div><p>Loading...</p></div>';
+    }
+    await originalResolve();
   };
 
   router.start();
   initStudyMinuteTracker();
+
+  // Global error handler
+  window.addEventListener('error', (e) => {
+    console.error('[Global Error]', e.error);
+    showToast('An unexpected error occurred. Please refresh the page.', 'error');
+  });
+
+  window.addEventListener('unhandledrejection', (e) => {
+    console.error('[Unhandled Rejection]', e.reason);
+    showToast('A background operation failed. Please try again.', 'error');
+  });
 }
 
 bootstrap();

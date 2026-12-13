@@ -12,6 +12,7 @@ import {
 import { iconSvg } from './icons.js';
 import { renderProgressRing, renderWeeklyActivityChart, renderSkillBreakdownBars } from './charts.js';
 import { INITIAL_VOCABULARY } from '../data/vocabulary-data.js';
+import { getStudyPlanSummary, renderLearningPlan } from './learning-plan.js';
 
 const DAILY_QUOTES = [
   'Small, deliberate daily habits build Band 8 fluency far faster than last-minute cramming.',
@@ -35,6 +36,117 @@ function getGreeting() {
   if (hr < 12) return 'Good morning';
   if (hr < 17) return 'Good afternoon';
   return 'Good evening';
+}
+
+function renderOverviewTab(state, m, skillBars, weekDays, quickAccess, DAILY_TASK_ITEMS, examDaysLeft) {
+  return `
+      <section class="grid grid-4 mb-4">
+        <div class="card stat-card">
+          <div class="stat-card-top">
+            <span class="stat-label">Overall Preparation</span>
+            <span class="stat-icon" style="background:var(--color-secondary-soft);color:var(--color-secondary)">${iconSvg('trending-up', 20)}</span>
+          </div>
+          <div class="stat-value">${m.prepProgressPct}%</div>
+          <div class="text-xs text-muted">Across lessons, vocabulary &amp; tests</div>
+        </div>
+        <div class="card stat-card">
+          <div class="stat-card-top">
+            <span class="stat-label">Vocabulary Learned</span>
+            <span class="stat-icon" style="background:var(--color-accent-soft);color:var(--color-accent)">${iconSvg('sparkles', 20)}</span>
+          </div>
+          <div class="stat-value">${m.masteredCount} <span class="text-sm text-muted font-semibold">/ ${m.allVocabCount}</span></div>
+          <div class="text-xs text-muted">${m.learnedCount} reviewed • SRS active</div>
+        </div>
+        <div class="card stat-card">
+          <div class="stat-card-top">
+            <span class="stat-label">Practice Tests Completed</span>
+            <span class="stat-icon" style="background:var(--color-success-soft);color:var(--color-success)">${iconSvg('clipboard-check', 20)}</span>
+          </div>
+          <div class="stat-value">${m.totalTests}</div>
+          <div class="text-xs text-muted">Reading, Listening, Grammar &amp; Mocks</div>
+        </div>
+        <div class="card stat-card">
+          <div class="stat-card-top">
+            <span class="stat-label">Total Study Time</span>
+            <span class="stat-icon" style="background:var(--color-warning-soft);color:var(--color-warning)">${iconSvg('clock', 20)}</span>
+          </div>
+          <div class="stat-value">${formatMinutesReadable(m.totalMinutes)}</div>
+          <div class="text-xs text-muted">${m.todayMinutes} min logged today</div>
+        </div>
+      </section>
+
+      <section class="grid grid-2 mb-4" style="margin-top:20px">
+        <div class="card">
+          <div class="section-header">
+            <h2 class="section-title">${iconSvg('bar-chart-2', 19)} Skill Performance Overview</h2>
+            <span class="badge">Target Band ${escapeHtml(state.profile.targetBand)}</span>
+          </div>
+          ${renderSkillBreakdownBars(skillBars)}
+          <p class="text-xs text-muted mt-3">Scores shown are unofficial practice estimates derived from completed tests and optional AI evaluations.</p>
+        </div>
+
+        <div class="card">
+          <div class="section-header">
+            <h2 class="section-title">${iconSvg('calendar', 19)} 7-Day Study Activity</h2>
+            <span class="badge badge-accent">Goal: ${state.profile.dailyGoalMinutes}m/day</span>
+          </div>
+          ${renderWeeklyActivityChart(weekDays)}
+        </div>
+      </section>
+
+      <section class="grid grid-2 mb-4" style="margin-top:20px">
+        <div class="card">
+          <div class="section-header">
+            <h2 class="section-title">${iconSvg('check-circle', 19)} Daily Learning Tasks</h2>
+            <span class="badge ${m.completedTasksCount === DAILY_TASK_ITEMS.length ? 'badge-success' : 'badge-primary'}">
+              ${m.completedTasksCount} / ${DAILY_TASK_ITEMS.length} done
+            </span>
+          </div>
+          <div class="task-checklist">
+            ${DAILY_TASK_ITEMS.map((item) => {
+              const checked = Boolean(m.tasksToday[item.key]);
+              return `
+                <div class="task-row ${checked ? 'completed' : ''}">
+                  <label class="task-check-label">
+                    <input class="task-checkbox" type="checkbox" data-daily-task="${item.key}" ${checked ? 'checked' : ''} />
+                    <span class="task-title text-sm font-semibold">${escapeHtml(item.label)}</span>
+                  </label>
+                  <div class="flex items-center gap-2">
+                    <span class="badge">${item.tag}</span>
+                    <button type="button" class="btn btn-sm btn-outline" data-go-route="${item.route}">Open</button>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="section-header">
+            <h2 class="section-title">${iconSvg('layers', 19)} Quick Access Modules</h2>
+            <button type="button" class="btn btn-sm btn-ghost" data-go-route="/planner">Study Plan →</button>
+          </div>
+          <div class="grid grid-2" style="gap:12px">
+            ${quickAccess
+              .map(
+                (q) => `
+              <button type="button" class="quick-access-card" data-go-route="${q.route}">
+                <div class="flex items-center justify-between">
+                  <span class="stat-icon" style="width:34px;height:34px;background:var(--bg-surface-muted);color:${q.color}">${iconSvg(q.icon, 18)}</span>
+                  <span class="icon text-muted">${iconSvg('chevron-right', 16)}</span>
+                </div>
+                <div>
+                  <div class="font-bold text-sm">${escapeHtml(q.title)}</div>
+                  <div class="text-xs text-muted mt-1">${escapeHtml(q.desc)}</div>
+                </div>
+              </button>
+            `
+              )
+              .join('')}
+          </div>
+        </div>
+      </section>
+  `;
 }
 
 export function computeDashboardMetrics(state) {
@@ -177,7 +289,9 @@ export function renderDashboard(container) {
       { title: 'Mock Tests', desc: 'Timed multi-module exam simulation', icon: 'clipboard-check', route: '/mock-tests', color: '#14213D' }
     ];
 
-    container.innerHTML = `
+    let activeDashboardTab = 'overview'; // 'overview' | 'learning-plan'
+
+container.innerHTML = `
       <section class="hero-welcome">
         <div>
           <div class="text-xs" style="opacity:0.8;text-transform:uppercase;letter-spacing:0.08em">
@@ -213,113 +327,36 @@ export function renderDashboard(container) {
         </div>
       </section>
 
-      <section class="grid grid-4 mb-4">
-        <div class="card stat-card">
-          <div class="stat-card-top">
-            <span class="stat-label">Overall Preparation</span>
-            <span class="stat-icon" style="background:var(--color-secondary-soft);color:var(--color-secondary)">${iconSvg('trending-up', 20)}</span>
-          </div>
-          <div class="stat-value">${m.prepProgressPct}%</div>
-          <div class="text-xs text-muted">Across lessons, vocabulary &amp; tests</div>
-        </div>
-        <div class="card stat-card">
-          <div class="stat-card-top">
-            <span class="stat-label">Vocabulary Learned</span>
-            <span class="stat-icon" style="background:var(--color-accent-soft);color:var(--color-accent)">${iconSvg('sparkles', 20)}</span>
-          </div>
-          <div class="stat-value">${m.masteredCount} <span class="text-sm text-muted font-semibold">/ ${m.allVocabCount}</span></div>
-          <div class="text-xs text-muted">${m.learnedCount} reviewed • SRS active</div>
-        </div>
-        <div class="card stat-card">
-          <div class="stat-card-top">
-            <span class="stat-label">Practice Tests Completed</span>
-            <span class="stat-icon" style="background:var(--color-success-soft);color:var(--color-success)">${iconSvg('clipboard-check', 20)}</span>
-          </div>
-          <div class="stat-value">${m.totalTests}</div>
-          <div class="text-xs text-muted">Reading, Listening, Grammar &amp; Mocks</div>
-        </div>
-        <div class="card stat-card">
-          <div class="stat-card-top">
-            <span class="stat-label">Total Study Time</span>
-            <span class="stat-icon" style="background:var(--color-warning-soft);color:var(--color-warning)">${iconSvg('clock', 20)}</span>
-          </div>
-          <div class="stat-value">${formatMinutesReadable(m.totalMinutes)}</div>
-          <div class="text-xs text-muted">${m.todayMinutes} min logged today</div>
-        </div>
-      </section>
+      <div class="tabs mb-4" style="margin-top:8px">
+        <button type="button" class="tab-btn ${activeDashboardTab === 'overview' ? 'active' : ''}" data-dash-tab="overview">
+          ${iconSvg('home', 16)} Overview
+        </button>
+        <button type="button" class="tab-btn ${activeDashboardTab === 'learning-plan' ? 'active' : ''}" data-dash-tab="learning-plan">
+          ${iconSvg('compass', 16)} Learning Plan
+        </button>
+      </div>
 
-      <section class="grid grid-2 mb-4" style="margin-top:20px">
-        <div class="card">
-          <div class="section-header">
-            <h2 class="section-title">${iconSvg('bar-chart-2', 19)} Skill Performance Overview</h2>
-            <span class="badge">Target Band ${escapeHtml(state.profile.targetBand)}</span>
-          </div>
-          ${renderSkillBreakdownBars(skillBars)}
-          <p class="text-xs text-muted mt-3">Scores shown are unofficial practice estimates derived from completed tests and optional AI evaluations.</p>
-        </div>
-
-        <div class="card">
-          <div class="section-header">
-            <h2 class="section-title">${iconSvg('calendar', 19)} 7-Day Study Activity</h2>
-            <span class="badge badge-accent">Goal: ${state.profile.dailyGoalMinutes}m/day</span>
-          </div>
-          ${renderWeeklyActivityChart(weekDays)}
-        </div>
-      </section>
-
-      <section class="grid grid-2 mb-4" style="margin-top:20px">
-        <div class="card">
-          <div class="section-header">
-            <h2 class="section-title">${iconSvg('check-circle', 19)} Daily Learning Tasks</h2>
-            <span class="badge ${m.completedTasksCount === DAILY_TASK_ITEMS.length ? 'badge-success' : 'badge-primary'}">
-              ${m.completedTasksCount} / ${DAILY_TASK_ITEMS.length} done
-            </span>
-          </div>
-          <div class="task-checklist">
-            ${DAILY_TASK_ITEMS.map((item) => {
-              const checked = Boolean(m.tasksToday[item.key]);
-              return `
-                <div class="task-row ${checked ? 'completed' : ''}">
-                  <label class="task-check-label">
-                    <input class="task-checkbox" type="checkbox" data-daily-task="${item.key}" ${checked ? 'checked' : ''} />
-                    <span class="task-title text-sm font-semibold">${escapeHtml(item.label)}</span>
-                  </label>
-                  <div class="flex items-center gap-2">
-                    <span class="badge">${item.tag}</span>
-                    <button type="button" class="btn btn-sm btn-outline" data-go-route="${item.route}">Open</button>
-                  </div>
-                </div>
-              `;
-            }).join('')}
-          </div>
-        </div>
-
-        <div class="card">
-          <div class="section-header">
-            <h2 class="section-title">${iconSvg('layers', 19)} Quick Access Modules</h2>
-            <button type="button" class="btn btn-sm btn-ghost" data-go-route="/planner">Study Plan →</button>
-          </div>
-          <div class="grid grid-2" style="gap:12px">
-            ${quickAccess
-              .map(
-                (q) => `
-              <button type="button" class="quick-access-card" data-go-route="${q.route}">
-                <div class="flex items-center justify-between">
-                  <span class="stat-icon" style="width:34px;height:34px;background:var(--bg-surface-muted);color:${q.color}">${iconSvg(q.icon, 18)}</span>
-                  <span class="icon text-muted">${iconSvg('chevron-right', 16)}</span>
-                </div>
-                <div>
-                  <div class="font-bold text-sm">${escapeHtml(q.title)}</div>
-                  <div class="text-xs text-muted mt-1">${escapeHtml(q.desc)}</div>
-                </div>
-              </button>
-            `
-              )
-              .join('')}
-          </div>
-        </div>
-      </section>
+      <div id="dashboard-tab-content">
+        ${activeDashboardTab === 'overview' ? renderOverviewTab(state, m, skillBars, weekDays, quickAccess, DAILY_TASK_ITEMS, examDaysLeft) : ''}
+        ${activeDashboardTab === 'learning-plan' ? `<div id="learning-plan-container"></div>` : ''}
+      </div>
     `;
+
+    // Tab switching
+    container.querySelectorAll('[data-dash-tab]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        activeDashboardTab = btn.getAttribute('data-dash-tab');
+        draw();
+      });
+    });
+
+    // Render learning plan if active
+    if (activeDashboardTab === 'learning-plan') {
+      const lpContainer = container.querySelector('#learning-plan-container');
+      if (lpContainer) {
+        renderLearningPlan(lpContainer, state);
+      }
+    }
 
     container.querySelector('#dash-open-challenge')?.addEventListener('click', () => {
       router.navigate('/challenge');
@@ -346,6 +383,14 @@ export function renderDashboard(container) {
         router.navigate(btn.getAttribute('data-go-route'));
       });
     });
+
+    // Re-render learning plan if that tab is active
+    if (activeDashboardTab === 'learning-plan') {
+      const lpContainer = container.querySelector('#learning-plan-container');
+      if (lpContainer) {
+        renderLearningPlan(lpContainer, state);
+      }
+    }
   }
 
   draw();

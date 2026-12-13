@@ -80,7 +80,8 @@ export function createInitialState() {
     },
     speaking: {
       recordingsMeta: [],
-      notesByPrompt: {}
+      notesByPrompt: {},
+      saveRecordingsLocally: false
     },
     grammar: {
       completedLessonIds: [],

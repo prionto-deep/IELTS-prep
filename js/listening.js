@@ -18,9 +18,18 @@ const L_TYPE_LABELS = {
   map_labelling: 'Map Labelling',
   matching: 'Matching',
   note_completion: 'Note Completion',
+  summary_completion: 'Summary Completion',
+  table_completion: 'Table Completion',
+  flowchart_completion: 'Flow-chart Completion',
   sentence_completion: 'Sentence Completion',
   short_answer: 'Short Answer'
 };
+
+const SPEECH_VOICES = [
+  { locale: 'en-GB', label: 'British English' },
+  { locale: 'en-US', label: 'American English' },
+  { locale: 'en-AU', label: 'Australian English' }
+];
 
 function flattenListeningQuestions(sec) {
   const flat = [];
@@ -36,6 +45,7 @@ function flattenListeningQuestions(sec) {
 export function renderListening(container, params) {
   let isMounted = true;
   let viewMode = 'sections'; // 'sections' | 'player' | 'results' | 'history'
+  let sessionMode = 'practice';
   let activeSection = null;
   let answers = {};
   let remainingSeconds = 600;
@@ -50,6 +60,9 @@ export function renderListening(container, params) {
   let volume = 0.9;
   let playbackRate = 1.0;
   let demoSegIdx = 0;
+  let demoVoiceLocale = 'en-GB';
+  let examAudioStarted = false;
+  let examAudioFinished = false;
   let audioDuration = 0;
   let audioCurrent = 0;
 
@@ -59,7 +72,7 @@ export function renderListening(container, params) {
     if (found) startSection(found, false);
   }
 
-  function stopAllAudio() {
+  function stopAudioPlayback() {
     isPlaying = false;
     if (audioEl) {
       audioEl.pause();
@@ -72,6 +85,10 @@ export function renderListening(container, params) {
       URL.revokeObjectURL(customObjectUrl);
       customObjectUrl = null;
     }
+  }
+
+  function stopAllAudio() {
+    stopAudioPlayback();
     if (examTimerId) {
       clearInterval(examTimerId);
       examTimerId = null;
@@ -112,6 +129,7 @@ export function renderListening(container, params) {
     });
     audioEl.addEventListener('ended', () => {
       isPlaying = false;
+      if (sessionMode === 'exam') examAudioFinished = true;
       updateAudioUi();
     });
   }
@@ -127,16 +145,21 @@ export function renderListening(container, params) {
     const turns = activeSection.transcript;
     if (demoSegIdx >= turns.length) {
       isPlaying = false;
-      demoSegIdx = 0;
+      if (sessionMode === 'exam') examAudioFinished = true;
+      else demoSegIdx = 0;
       updateAudioUi();
       return;
     }
 
     const turn = turns[demoSegIdx];
     const utter = new SpeechSynthesisUtterance(turn.text);
-    utter.lang = 'en-GB';
+    utter.lang = demoVoiceLocale;
     utter.volume = volume;
     utter.rate = playbackRate;
+    utter.voice =
+      (window.speechSynthesis.getVoices?.() || []).find(
+        (voice) => voice.lang.toLowerCase() === demoVoiceLocale.toLowerCase()
+      ) || null;
     // Slight pitch contrast across speakers in dialogues
     utter.pitch = turn.speaker === 'Student' || turn.speaker === 'Leo' ? 1.08 : 0.96;
 
@@ -157,14 +180,24 @@ export function renderListening(container, params) {
   }
 
   function togglePlayPause() {
+    if (sessionMode === 'exam' && (isPlaying || examAudioFinished)) return;
+
     if (audioMode === 'file' || audioMode === 'custom_file') {
       if (!audioEl) return;
       if (isPlaying) {
         audioEl.pause();
         isPlaying = false;
       } else {
-        audioEl.play().catch(() => showToast('Click play again after granting audio permission.', 'warning'));
+        if (sessionMode === 'exam' && examAudioStarted) return;
+        const playRequest = audioEl.play();
         isPlaying = true;
+        if (sessionMode === 'exam') examAudioStarted = true;
+        playRequest?.catch(() => {
+          isPlaying = false;
+          if (sessionMode === 'exam') examAudioStarted = false;
+          showToast('Audio could not start. Check your browser audio permission and try again.', 'warning');
+          updateAudioUi();
+        });
       }
       updateAudioUi();
       return;
@@ -176,6 +209,8 @@ export function renderListening(container, params) {
       window.speechSynthesis?.cancel();
       updateAudioUi();
     } else {
+      if (sessionMode === 'exam' && examAudioStarted) return;
+      if (sessionMode === 'exam') examAudioStarted = true;
       isPlaying = true;
       speakNextDemoSegment();
     }
@@ -188,7 +223,13 @@ export function renderListening(container, params) {
     const speakerLabel = container.querySelector('#l-speaker-label');
 
     if (playBtn) {
-      playBtn.innerHTML = isPlaying ? `${iconSvg('pause', 16)} Pause` : `${iconSvg('play', 16)} Play Audio`;
+      playBtn.innerHTML =
+        sessionMode === 'exam' && (examAudioFinished || examAudioStarted)
+          ? `${iconSvg('check', 16)} ${examAudioFinished ? 'Audio Complete' : 'Audio Used'}`
+          : isPlaying
+            ? `${iconSvg('pause', 16)} Pause`
+            : `${iconSvg('play', 16)} Play Audio`;
+      playBtn.disabled = sessionMode === 'exam' && (isPlaying || examAudioStarted || examAudioFinished);
     }
 
     if (audioMode === 'demo_speech' && activeSection) {
@@ -217,18 +258,22 @@ export function renderListening(container, params) {
     activeSection = sec;
     answers = {};
     demoSegIdx = 0;
+    examAudioStarted = false;
+    examAudioFinished = false;
     remainingSeconds = (sec.recommendedMinutes || 10) * 60;
     viewMode = 'player';
 
-    examTimerId = setInterval(() => {
-      if (viewMode !== 'player') return;
-      remainingSeconds -= 1;
-      const el = container.querySelector('#l-exam-timer');
-      if (el) el.textContent = formatTimer(Math.max(0, remainingSeconds));
-      if (remainingSeconds <= 0) {
-        submitListening();
-      }
-    }, 1000);
+    if (sessionMode === 'exam') {
+      examTimerId = setInterval(() => {
+        if (viewMode !== 'player') return;
+        remainingSeconds -= 1;
+        const el = container.querySelector('#l-exam-timer');
+        if (el) el.textContent = formatTimer(Math.max(0, remainingSeconds));
+        if (remainingSeconds <= 0) {
+          submitListening();
+        }
+      }, 1000);
+    }
 
     probeAudioSource(sec);
     if (renderNow) draw();
@@ -316,10 +361,27 @@ export function renderListening(container, params) {
           ${grp.notes
             .map(
               (n) =>
-                `<li>${escapeHtml(n).replace(/\{\{([^}]+)\}\}/g, (_, id) => `<input type="text" class="inline-blank-input" data-l-input="${escapeHtml(id)}" value="${escapeHtml(answers[id] || '')}" placeholder="Answer" />`)}</li>`
+                `<li>${escapeHtml(n).replace(/\{\{([^}]+)\}\}/g, (_, id) => `<input type="text" class="inline-blank-input" data-l-input="${escapeHtml(id)}" aria-label="Answer for ${escapeHtml(id)}" value="${escapeHtml(answers[id] || '')}" placeholder="Answer" />`)}</li>`
             )
             .join('')}
         </ul>
+      `;
+    } else if (grp.type === 'summary_completion') {
+      html = `<p style="line-height:2">${escapeHtml(grp.summary).replace(/\{\{([^}]+)\}\}/g, (_, id) => `<input type="text" class="inline-blank-input" data-l-input="${escapeHtml(id)}" aria-label="Answer for ${escapeHtml(id)}" value="${escapeHtml(answers[id] || '')}" placeholder="Answer" />`)}</p>`;
+    } else if (grp.type === 'table_completion') {
+      html = `
+        <div class="table-wrap">
+          <table class="exam-table">
+            <thead><tr>${grp.headers.map((header) => `<th>${escapeHtml(header)}</th>`).join('')}</tr></thead>
+            <tbody>${grp.rows.map((row) => `<tr>${row.cells.map((cell) => `<td>${escapeHtml(cell).replace(/\{\{([^}]+)\}\}/g, (_, id) => `<input type="text" class="inline-blank-input" data-l-input="${escapeHtml(id)}" aria-label="Answer for ${escapeHtml(id)}" value="${escapeHtml(answers[id] || '')}" placeholder="Answer" />`)}</td>`).join('')}</tr>`).join('')}</tbody>
+          </table>
+        </div>
+      `;
+    } else if (grp.type === 'flowchart_completion') {
+      html = `
+        <ol style="padding-left:24px;line-height:2">
+          ${grp.steps.map((step) => `<li>${escapeHtml(step).replace(/\{\{([^}]+)\}\}/g, (_, id) => `<input type="text" class="inline-blank-input" data-l-input="${escapeHtml(id)}" aria-label="Answer for ${escapeHtml(id)}" value="${escapeHtml(answers[id] || '')}" placeholder="Answer" />`)}</li>`).join('')}
+        </ol>
       `;
     } else {
       html = grp.questions
@@ -369,7 +431,7 @@ export function renderListening(container, params) {
             <div class="text-xs text-muted">${escapeHtml(activeSection.difficulty)} • ${flat.length} Questions</div>
           </div>
           <div class="flex items-center gap-2">
-            <span class="timer-pill">${iconSvg('clock', 15)} <span id="l-exam-timer">${formatTimer(remainingSeconds)}</span></span>
+            ${sessionMode === 'exam' ? `<span class="timer-pill">${iconSvg('clock', 15)} <span id="l-exam-timer">${formatTimer(remainingSeconds)}</span></span>` : '<span class="badge badge-success">Practice Mode • No timer</span>'}
             <button id="l-submit-btn" type="button" class="btn btn-sm btn-primary">${iconSvg('check-circle', 15)} Submit Answers</button>
           </div>
         </div>
@@ -386,17 +448,21 @@ export function renderListening(container, params) {
             </div>
             <label class="btn btn-sm" style="background:rgba(255,255,255,0.14);color:#FFF;cursor:pointer">
               ${iconSvg('upload', 14)} Load Local MP3/WAV
-              <input id="l-custom-audio" type="file" accept="audio/*" class="hidden" />
+              <input id="l-custom-audio" type="file" accept="audio/*" class="hidden" ${examAudioStarted ? 'disabled' : ''} />
             </label>
           </div>
 
           <div class="audio-controls-row">
-            <button id="l-play-btn" type="button" class="btn btn-accent">
-              ${isPlaying ? `${iconSvg('pause', 16)} Pause` : `${iconSvg('play', 16)} Play Audio`}
+            <button id="l-play-btn" type="button" class="btn btn-accent" ${sessionMode === 'exam' && (isPlaying || examAudioStarted || examAudioFinished) ? 'disabled' : ''}>
+              ${sessionMode === 'exam' && (examAudioStarted || examAudioFinished)
+                ? `${iconSvg('check', 16)} ${examAudioFinished ? 'Audio Complete' : 'Audio Used'}`
+                : isPlaying
+                  ? `${iconSvg('pause', 16)} Pause`
+                  : `${iconSvg('play', 16)} Play Audio`}
             </button>
 
             <div style="flex:1;min-width:180px">
-              <input id="l-progress-range" class="audio-range w-full" type="range" min="0" max="${audioMode === 'demo_speech' ? activeSection.transcript.length : 100}" value="0" />
+              <input id="l-progress-range" class="audio-range w-full" type="range" min="0" max="${audioMode === 'demo_speech' ? activeSection.transcript.length : 100}" value="0" ${sessionMode === 'exam' ? 'disabled' : ''} aria-label="Audio position" />
             </div>
 
             <span id="l-time-label" class="text-xs" style="font-family:var(--font-mono)">
@@ -408,13 +474,17 @@ export function renderListening(container, params) {
               <input id="l-volume-range" class="audio-range" style="width:76px" type="range" min="0" max="1" step="0.1" value="${volume}" title="Volume" />
             </div>
 
-            <select id="l-speed-select" class="select" style="width:auto;padding:5px 8px;background:#0F172A;color:#FFF;border-color:rgba(255,255,255,0.2)">
+            <select id="l-speed-select" class="select" aria-label="Playback speed" style="width:auto;padding:5px 8px;background:#0F172A;color:#FFF;border-color:rgba(255,255,255,0.2)" ${sessionMode === 'exam' ? 'disabled' : ''}>
               ${[0.8, 1.0, 1.15, 1.35]
                 .map((r) => `<option value="${r}" ${playbackRate === r ? 'selected' : ''}>${r}x</option>`)
                 .join('')}
             </select>
+            <select id="l-voice-select" class="select" aria-label="Speech synthesis accent" style="width:auto;padding:5px 8px;background:#0F172A;color:#FFF;border-color:rgba(255,255,255,0.2)" ${audioMode !== 'demo_speech' || sessionMode === 'exam' ? 'disabled' : ''}>
+              ${SPEECH_VOICES.map((voice) => `<option value="${voice.locale}" ${demoVoiceLocale === voice.locale ? 'selected' : ''}>${voice.label}</option>`).join('')}
+            </select>
           </div>
 
+          ${sessionMode === 'exam' ? '<p class="text-xs mt-3" style="opacity:0.8"><strong>Exam simulation:</strong> Audio plays once without pause, replay, or seeking. Playback speed is locked.</p>' : ''}
           ${
             audioMode === 'demo_speech'
               ? `<p class="text-xs mt-3" style="opacity:0.8">
@@ -466,7 +536,12 @@ export function renderListening(container, params) {
         if (audioEl) audioEl.playbackRate = playbackRate;
         if (isPlaying && audioMode === 'demo_speech') speakNextDemoSegment();
       });
+      container.querySelector('#l-voice-select').addEventListener('change', (e) => {
+        demoVoiceLocale = e.target.value;
+        if (isPlaying && audioMode === 'demo_speech' && sessionMode === 'practice') speakNextDemoSegment();
+      });
       container.querySelector('#l-progress-range').addEventListener('change', (e) => {
+        if (sessionMode === 'exam') return;
         const val = Number(e.target.value);
         if (audioMode === 'demo_speech') {
           demoSegIdx = Math.max(0, Math.min(activeSection.transcript.length - 1, val - 1));
@@ -480,7 +555,8 @@ export function renderListening(container, params) {
       container.querySelector('#l-custom-audio').addEventListener('change', (e) => {
         const file = e.target.files?.[0];
         if (!file) return;
-        stopAllAudio();
+        if (sessionMode === 'exam' && examAudioStarted) return;
+        stopAudioPlayback();
         customObjectUrl = URL.createObjectURL(file);
         audioMode = 'custom_file';
         setupRealAudio(customObjectUrl);
@@ -506,6 +582,16 @@ export function renderListening(container, params) {
         rad.addEventListener('change', (e) => {
           answers[e.target.getAttribute('data-l-radio')] = e.target.value;
           draw();
+        });
+      });
+      container.querySelectorAll('[data-lq-jump]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const questionId = btn.getAttribute('data-lq-jump');
+          const answer = container.querySelector(
+            `[data-l-input="${questionId}"], [data-l-select="${questionId}"], [data-l-radio="${questionId}"]`
+          );
+          answer?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          answer?.focus();
         });
       });
 
@@ -615,6 +701,11 @@ export function renderListening(container, params) {
           </div>
         </div>
 
+        <div class="tabs mb-4" role="group" aria-label="Listening practice mode">
+          <button type="button" class="tab-btn ${sessionMode === 'practice' ? 'active' : ''}" data-lsession-mode="practice">Practice Mode</button>
+          <button type="button" class="tab-btn ${sessionMode === 'exam' ? 'active' : ''}" data-lsession-mode="exam">Exam Simulation</button>
+        </div>
+
         <div class="grid grid-2">
           ${LISTENING_SECTIONS.map((sec) => {
             const qCount = flattenListeningQuestions(sec).length;
@@ -647,6 +738,12 @@ export function renderListening(container, params) {
     container.querySelectorAll('[data-lmode]').forEach((btn) => {
       btn.addEventListener('click', () => {
         viewMode = btn.getAttribute('data-lmode');
+        draw();
+      });
+    });
+    container.querySelectorAll('[data-lsession-mode]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        sessionMode = btn.getAttribute('data-lsession-mode');
         draw();
       });
     });

@@ -184,6 +184,8 @@ export const LISTENING_SECTIONS = [
       { speaker: 'Lecturer', text: 'In today’s environmental engineering lecture, we turn to mangrove restoration across tropical deltas. Unlike concrete seawalls—which reflect wave energy and frequently scour adjacent beaches—dense mangrove root networks dissipate up to 65 percent of incoming wave height over a 100-metre forest belt.' },
       { speaker: 'Lecturer', text: 'Equally remarkable is their role as "blue carbon" sinks. Because waterlogged coastal mud lacks oxygen, fallen leaves decompose slowly, allowing mangrove soils to lock away up to four times more carbon per hectare than terrestrial rainforests.' },
       { speaker: 'Lecturer', text: 'Early restoration drives in the 1990s often failed because volunteers planted single species directly onto exposed mudflats where tidal currents uprooted young seedlings. Modern hydrological restoration succeeds by first reopening blocked tidal channels, enabling natural sediment elevation before diverse native saplings take root.' },
+      { speaker: 'Lecturer', text: 'At the pilot site, first-year seedling survival was 82 percent in the sheltered creek, 67 percent beside the restored channel, and 31 percent on the exposed mudflat.' },
+      { speaker: 'Lecturer', text: 'The current restoration sequence is to map blocked channels, remove barriers, monitor sediment levels, and plant diverse native saplings only where natural regeneration is insufficient.' },
       { speaker: 'Lecturer', text: 'Beyond storm safety, restored fringes revive crab and juvenile shrimp nurseries, proving that ecological engineering delivers both climate resilience and coastal livelihoods.' }
     ],
     groups: [
@@ -211,6 +213,50 @@ export const LISTENING_SECTIONS = [
         questions: [
           { id: 'l4-q5', prompt: '5. Unlike rigid concrete seawalls, mangrove belts do not _____ nearby sandy beaches.', answer: ['scour'], explanation: 'Lecturer: "concrete seawalls—which reflect wave energy and frequently scour adjacent beaches".' },
           { id: 'l4-q6', prompt: '6. Restored coastal fringes support local fishing incomes by sheltering crabs and juvenile _____.', answer: ['shrimp'], explanation: 'Lecturer: "revive crab and juvenile shrimp nurseries".' }
+        ]
+      },
+      {
+        type: 'summary_completion',
+        title: 'Questions 7–9: Summary Completion',
+        instruction: 'Complete the summary. Write ONE WORD for each answer.',
+        summary: 'Early projects planted a {{l4-q7}} species on exposed {{l4-q8}}. Modern restoration starts by reopening tidal {{l4-q9}}.',
+        questions: [
+          { id: 'l4-q7', prompt: 'Blank 7', answer: ['single'], explanation: 'Early projects planted single species.' },
+          { id: 'l4-q8', prompt: 'Blank 8', answer: ['mudflats'], explanation: 'The plants were placed directly onto exposed mudflats.' },
+          { id: 'l4-q9', prompt: 'Blank 9', answer: ['channels'], explanation: 'Modern projects first reopen tidal channels.' }
+        ]
+      },
+      {
+        type: 'table_completion',
+        title: 'Questions 10–12: Table Completion',
+        instruction: 'Complete the table. Write ONE NUMBER for each answer.',
+        headers: ['Pilot-site location', 'Seedling survival after one year'],
+        rows: [
+          { cells: ['Sheltered creek', '{{l4-q10}}%'] },
+          { cells: ['Restored channel', '{{l4-q11}}%'] },
+          { cells: ['Exposed mudflat', '{{l4-q12}}%'] }
+        ],
+        questions: [
+          { id: 'l4-q10', prompt: 'Sheltered creek survival', answer: ['82'], explanation: 'First-year survival in the sheltered creek was 82 percent.' },
+          { id: 'l4-q11', prompt: 'Restored channel survival', answer: ['67'], explanation: 'First-year survival beside the restored channel was 67 percent.' },
+          { id: 'l4-q12', prompt: 'Exposed mudflat survival', answer: ['31'], explanation: 'First-year survival on the exposed mudflat was 31 percent.' }
+        ]
+      },
+      {
+        type: 'flowchart_completion',
+        title: 'Questions 13–15: Restoration Sequence',
+        instruction: 'Complete the flow chart. Write ONE WORD for each answer.',
+        steps: [
+          'Map blocked channels',
+          'Remove {{l4-q13}}',
+          'Monitor {{l4-q14}} levels',
+          'Plant diverse native {{l4-q15}} where natural regeneration is insufficient',
+          'Restore coastal habitat'
+        ],
+        questions: [
+          { id: 'l4-q13', prompt: 'Step 2', answer: ['barriers'], explanation: 'After mapping blocked channels, restoration teams remove barriers.' },
+          { id: 'l4-q14', prompt: 'Step 3', answer: ['sediment'], explanation: 'Teams monitor sediment levels before planting.' },
+          { id: 'l4-q15', prompt: 'Step 4', answer: ['saplings'], explanation: 'Teams plant diverse native saplings only where needed.' }
         ]
       }
     ]
